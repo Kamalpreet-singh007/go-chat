@@ -3,9 +3,13 @@ package app
 import (
 	"database/sql"
 	"log"
+	"net/http"
 	"os"
 
+	"github.com/Kamalpreet-singh007/go-chat/internals/auth"
 	"github.com/Kamalpreet-singh007/go-chat/internals/server"
+
+	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
 )
@@ -21,5 +25,11 @@ func Run() {
 	}
 	db.Ping()
 	log.Println("Database connected")
-	server.StartServer()
+
+	mux := http.NewServeMux()
+	userStore := store.NewUserStore(db)
+	handler := auth.NewHandler(userStore)
+	handler.RegisterAuthRoutes(mux)
+
+	server.StartServer(mux)
 }

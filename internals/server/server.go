@@ -1,16 +1,10 @@
 package server
 
-import(
+import (
 	"net/http"
 )
 
-func StartServer(){
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request){
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("Server is up and running"))
-	})
+func StartServer(mux *http.ServeMux) {
 
 	srv := &http.Server{
 		Addr:    ":8080",
