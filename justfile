@@ -6,7 +6,7 @@ migrate-up:
 migrate-down:
     migrate -path ./migrations -database "$DB_URL" down
 
-run:
+go:
     go run main.go
 
 compose-migrate:

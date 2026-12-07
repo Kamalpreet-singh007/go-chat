@@ -5,31 +5,75 @@ import (
 	"errors"
 	"log"
 	"net/http"
-
+	"time"
 	"github.com/Kamalpreet-singh007/go-chat/internals/domain"
 	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 	"golang.org/x/crypto/bcrypt"
+	"crypto/sha256"
 )
 
 type Handler struct {
-	store *store.UserStore
+	userStore *store.UserStore
+	sessionStore *store.SessionStore
 }
 
-func NewHandler(store *store.UserStore) *Handler {
-	return &Handler{store: store}
+func NewHandler(userStore *store.UserStore, sessionStore *store.SessionStore) *Handler {
+	return &Handler{userStore: userStore, sessionStore: sessionStore}
 }
+
+
 
 func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	var req domain.LoginRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		http.Error(w, "Invalid request payload", http.StatusBadRequest)
+		domain.WriteError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	if req.Email == "" || req.Password == "" {
-		http.Error(w, "Please fill all the fields", http.StatusBadRequest)
+
+	user, err := h.userStore.GetUserByEmail(r.Context(), normalizeEmail(req.Email))
+	if err != nil {
+		domain.WriteError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
+	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password))
+	if err != nil {
+		domain.WriteError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+
+
+	token, hash, err := CreateSession()
+	if err != nil {
+		log.Printf("create session: %v", err)
+		domain.WriteError(w, http.StatusInternalServerError, "Something went wrong")
+		return
+	}
+	session := domain.Session{
+		IDHash:    hash,
+		UserID:    user.ID,
+		CreatedAt: time.Now(),
+		ExpiresAt: time.Now().Add(24 * time.Hour),
+	}
+	session, err = h.sessionStore.CreateSession(r.Context(), session)
+	if err != nil {
+		log.Printf("create session: %v", err)
+		domain.WriteError(w, http.StatusInternalServerError, "Something went wrong")
+		return
+	}
+
+	cookie:= &http.Cookie{
+		Name: "session",
+		Value: token,
+		Path: "/",
+		Expires: session.ExpiresAt,
+		HttpOnly: true,
+		Secure: true,
+		SameSite: http.SameSiteLaxMode,
+	}
+	http.SetCookie(w, cookie)
+	domain.WriteJSON(w, http.StatusOK, map[string]any{"message": "Logged in successfully", "user": user})
 
 }
 
@@ -38,22 +82,18 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		http.Error(w, "Invalid request payload", http.StatusBadRequest)
+		domain.WriteError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
 	c, faults := validateRegisterRequest(req)
 	if len(faults) > 0 {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]any{
-			"errors": faults,
-		})
+		domain.WriteFieldErrors(w, faults)
 		return
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(c.Password), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, "Something went wrong", http.StatusInternalServerError)
+		domain.WriteError(w, http.StatusInternalServerError, "Something went wrong")
 		return
 	}
 
@@ -63,7 +103,7 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		UserName:     c.UserName,
 		DOB:          c.DOB,
 	}
-	user, err = h.store.CreateUser(r.Context(), user)
+	user, err = h.userStore.CreateUser(r.Context(), user)
 	if err != nil {
 		var msg string
 		var status int
@@ -80,14 +120,36 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 			log.Printf("create user: %v", err)
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(map[string]any{
-			"error": msg,
-		})
+		domain.WriteError(w, status, msg)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(map[string]any{"id": user.ID, "username": user.UserName})
+	domain.WriteJSON(w, http.StatusCreated, map[string]any{"id": user.ID, "username": user.UserName})
+}
+
+
+func(h *Handler) Logout(w http.ResponseWriter, r *http.Request){
+	session_id, err := r.Cookie("session")
+	if err != nil{
+		w.WriteHeader(http.StatusOK)
+		domain.WriteJSON(w, http.StatusOK, map[string]string{"message": "already logged out"})
+		return
+	}
+	idHash := sha256.Sum256([]byte(session_id.Value))
+
+	err = h.sessionStore.DeleteSession(r.Context(),idHash[:])
+	if err != nil{
+		domain.WriteError(w,http.StatusInternalServerError, "something went wrong" )
+		return
+	}
+	
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session",
+		Value:    "",
+		Path:     "/",   
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure: true,
+		SameSite: http.SameSiteLaxMode,
+	})	
+	w.WriteHeader(http.StatusOK)
 }

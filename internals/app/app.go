@@ -28,8 +28,11 @@ func Run() {
 
 	mux := http.NewServeMux()
 	userStore := store.NewUserStore(db)
-	handler := auth.NewHandler(userStore)
-	handler.RegisterAuthRoutes(mux)
+	sessionStore := store.NewSessionStore(db)
+	Authhandler := auth.NewHandler(userStore, sessionStore)
+
+	
+	Authhandler.RegisterRoutes(mux)
 
 	server.StartServer(mux)
 }
