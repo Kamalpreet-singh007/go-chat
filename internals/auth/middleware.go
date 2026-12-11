@@ -38,7 +38,7 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 			domain.WriteError(w, http.StatusInternalServerError, "Internal server error")
 			return
 		}
-		user, err := h.userStore.GetUser(r.Context(), int64(session.UserID))
+		user, err := h.userStore.GetUser(r.Context(), session.UserID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
 				domain.WriteError(w, http.StatusUnauthorized, "Unauthorized")

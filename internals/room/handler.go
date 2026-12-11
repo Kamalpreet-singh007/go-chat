@@ -42,7 +42,7 @@ func (h *Handler) CreateRoom(w http.ResponseWriter, r *http.Request) {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to create room")
 		return
 	}
-	err = h.roomStore.AddMember(r.Context(), room.ID, int64(user.ID), true)
+	err = h.roomStore.AddMember(r.Context(), room.ID, user.ID, true)
 	if err != nil {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to add user to room")
 		return
@@ -70,7 +70,7 @@ func (h *Handler) JoinRoom(w http.ResponseWriter, r *http.Request) {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to get user")
 		return
 	}
-	ismember, err := h.roomStore.IsMember(r.Context(), roomID, int64(user.ID))
+	ismember, err := h.roomStore.IsMember(r.Context(), roomID, user.ID)
 	if err != nil {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to check member")
 		return
@@ -88,12 +88,12 @@ func (h *Handler) JoinRoom(w http.ResponseWriter, r *http.Request) {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to get member count")
 		return
 	}
-	if count >= int64(room.MemberLimit) {
+	if count >= room.MemberLimit {
 		domain.WriteError(w, http.StatusConflict, "Room is full")
 		return
 	}
 
-	err = h.roomStore.AddMember(r.Context(), roomID, int64(user.ID), false)
+	err = h.roomStore.AddMember(r.Context(), roomID, user.ID, false)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			domain.WriteError(w, http.StatusNotFound, "Room not found")
@@ -116,7 +116,7 @@ func (h *Handler) LeaveRoom(w http.ResponseWriter, r *http.Request) {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to get user")
 		return
 	}
-	err = h.roomStore.RemoveMember(r.Context(), roomID, int64(user.ID))
+	err = h.roomStore.RemoveMember(r.Context(), roomID, user.ID)
 	if err != nil {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to leave room")
 		return
@@ -145,9 +145,9 @@ func (h *Handler) GetRoom(w http.ResponseWriter, r *http.Request) {
 			domain.WriteError(w, http.StatusInternalServerError, "Failed to get user")
 			return
 		}
-		ok, err := h.roomStore.IsMember(r.Context(), roomID, int64(user.ID))
+		ok, err := h.roomStore.IsMember(r.Context(), roomID, user.ID)
 		if err != nil {
-			domain.WriteError(w, http.StatusInternalServerError, "Failed to check member")
+			domain.WriteError(w, http.StatusInternalServerError, "Failed to check membership")
 			return
 		}
 		if !ok {
@@ -188,6 +188,21 @@ func (h *Handler) ListRooms(w http.ResponseWriter, r *http.Request) {
 	rooms, err := h.roomStore.ListRooms(r.Context(), page, pagesize)
 	if err != nil {
 		domain.WriteError(w, http.StatusInternalServerError, "Failed to fetch rooms")
+		return
+	}
+	domain.WriteJSON(w, http.StatusOK, rooms)
+}
+
+func (h *Handler) GetMyRooms(w http.ResponseWriter, r *http.Request) {
+	user, err := auth.GetUserFromContext(r.Context())
+	if err != nil {
+		domain.WriteError(w, http.StatusInternalServerError, "Failed to get user")
+		return
+	}
+
+	rooms, err := h.roomStore.GetUserRooms(r.Context(), user.ID)
+	if err != nil {
+		domain.WriteError(w, http.StatusInternalServerError, "Failed to get rooms")
 		return
 	}
 	domain.WriteJSON(w, http.StatusOK, rooms)

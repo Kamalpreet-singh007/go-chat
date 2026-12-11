@@ -12,4 +12,5 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, requireAuth func(http.Handl
 	mux.Handle("GET /rooms/{roomID}", protect(h.GetRoom))
 	mux.Handle("POST /rooms/{roomID}/join", protect(h.JoinRoom))
 	mux.Handle("POST /rooms/{roomID}/leave", protect(h.LeaveRoom))
+	mux.Handle("GET /me/rooms", protect(h.GetMyRooms))
 }

@@ -9,7 +9,7 @@ type ContextKey string
 const UserContextKey ContextKey = "user"
 
 type User struct {
-	ID           int
+	ID           int64
 	Email        string
 	PasswordHash string
 	UserName     string
@@ -21,10 +21,14 @@ type Room struct {
 	ID          int64
 	Name        string
 	Description string
-	AgeLimit    int
-	MemberLimit int
+	AgeLimit    int64
+	MemberLimit int64
 	IsDM        bool
 	CreatedAt   time.Time
+}
+type UserRoom struct {
+	Room
+	UnreadCount int64 `json:"unread_count"`
 }
 type Message struct {
 	ID        int64
@@ -35,7 +39,7 @@ type Message struct {
 }
 type Session struct {
 	IDHash    []byte
-	UserID    int
+	UserID    int64
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }

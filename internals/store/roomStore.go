@@ -112,3 +112,35 @@ func (r *RoomStore) IsMember(ctx context.Context, roomID, userID int64) (bool, e
 		roomID, userID).Scan(&exists)
 	return exists, err
 }
+
+func (r *RoomStore) GetUserRooms(ctx context.Context, userID int64) ([]domain.UserRoom, error) {
+	rows, err := r.db.QueryContext(ctx, `
+        select r.id, r.name, r.description, r.age_limit, r.member_limit, r.is_dm, r.created_at,
+        count(m.id) as unread
+		from room_members rm
+		join rooms r on r.id = rm.room_id
+		left join messages m
+			on m.room_id = rm.room_id and m.id > rm.last_read_message_id
+		where rm.user_id = $1
+		group by r.id
+		order by r.id
+    `, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	rooms := []domain.UserRoom{}
+	for rows.Next() {
+		var room domain.UserRoom
+		err := rows.Scan(&room.ID, &room.Name, &room.Description, &room.AgeLimit, &room.MemberLimit, &room.IsDM, &room.CreatedAt, &room.UnreadCount)
+		if err != nil {
+			return nil, err
+		}
+		rooms = append(rooms, room)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return rooms, nil
+}
