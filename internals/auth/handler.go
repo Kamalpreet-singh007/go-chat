@@ -1,27 +1,26 @@
 package auth
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"time"
+
 	"github.com/Kamalpreet-singh007/go-chat/internals/domain"
 	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 	"golang.org/x/crypto/bcrypt"
-	"crypto/sha256"
 )
 
 type Handler struct {
-	userStore *store.UserStore
+	userStore    *store.UserStore
 	sessionStore *store.SessionStore
 }
 
 func NewHandler(userStore *store.UserStore, sessionStore *store.SessionStore) *Handler {
 	return &Handler{userStore: userStore, sessionStore: sessionStore}
 }
-
-
 
 func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	var req domain.LoginRequest
@@ -43,7 +42,6 @@ func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-
 	token, hash, err := CreateSession()
 	if err != nil {
 		log.Printf("create session: %v", err)
@@ -63,13 +61,13 @@ func (h *Handler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cookie:= &http.Cookie{
-		Name: "session",
-		Value: token,
-		Path: "/",
-		Expires: session.ExpiresAt,
+	cookie := &http.Cookie{
+		Name:     "session",
+		Value:    token,
+		Path:     "/",
+		Expires:  session.ExpiresAt,
 		HttpOnly: true,
-		Secure: true,
+		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
 	}
 	http.SetCookie(w, cookie)
@@ -126,30 +124,29 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	domain.WriteJSON(w, http.StatusCreated, map[string]any{"id": user.ID, "username": user.UserName})
 }
 
-
-func(h *Handler) Logout(w http.ResponseWriter, r *http.Request){
+func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	session_id, err := r.Cookie("session")
-	if err != nil{
+	if err != nil {
 		w.WriteHeader(http.StatusOK)
 		domain.WriteJSON(w, http.StatusOK, map[string]string{"message": "already logged out"})
 		return
 	}
 	idHash := sha256.Sum256([]byte(session_id.Value))
 
-	err = h.sessionStore.DeleteSession(r.Context(),idHash[:])
-	if err != nil{
-		domain.WriteError(w,http.StatusInternalServerError, "something went wrong" )
+	err = h.sessionStore.DeleteSession(r.Context(), idHash[:])
+	if err != nil {
+		domain.WriteError(w, http.StatusInternalServerError, "something went wrong")
 		return
 	}
-	
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",
 		Value:    "",
-		Path:     "/",   
+		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure: true,
+		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
-	})	
+	})
 	w.WriteHeader(http.StatusOK)
 }

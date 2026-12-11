@@ -1,6 +1,8 @@
 package domain
 
-import "time"
+import (
+	"time"
+)
 
 type ContextKey string
 
@@ -15,6 +17,29 @@ type User struct {
 	CreatedAt    time.Time
 }
 
+type Room struct {
+	ID          int64
+	Name        string
+	Description string
+	AgeLimit    int
+	MemberLimit int
+	IsDM        bool
+	CreatedAt   time.Time
+}
+type Message struct {
+	ID        int64
+	RoomID    int64
+	SenderID  int64
+	Body      string
+	CreatedAt time.Time
+}
+type Session struct {
+	IDHash    []byte
+	UserID    int
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
@@ -26,10 +51,10 @@ type RegisterRequest struct {
 	UserName string `json:"name" `
 	DOB      string `json:"dob"`
 }
-
-type Session struct {
-	IDHash    []byte
-	UserID    int
-	CreatedAt time.Time
-	ExpiresAt time.Time
+type CreateRoomRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	AgeLimit    int    `json:"age_limit"`
+	MemberLimit int    `json:"member_limit"`
+	IsDM        bool   `json:"is_dm"`
 }
