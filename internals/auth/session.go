@@ -11,7 +11,7 @@ func CreateSession() (token string, hash []byte, err error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", nil, err
 	}
-	token = base64.URLEncoding.EncodeToString(b)
+	token = base64.RawURLEncoding.EncodeToString(b)
 	sum := sha256.Sum256([]byte(token))
 	return token, sum[:], nil
 }

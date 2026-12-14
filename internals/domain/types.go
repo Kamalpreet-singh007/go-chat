@@ -43,6 +43,16 @@ type Session struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
+type IncomingEvent struct {
+	Type    string `json:"type"`
+	RoomID  int64  `json:"room_id"`
+	Content string `json:"content"`
+}
+type OutgoingEvent struct {
+	Type    string  `json:"type"`
+	Message Message `json:"message,omitzero"`
+	Error   string  `json:"error,omitempty"`
+}
 
 type LoginRequest struct {
 	Email    string `json:"email"`

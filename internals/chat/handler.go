@@ -11,12 +11,14 @@ import (
 )
 
 type Handler struct {
-	messageStore store.MessageStore
-	roomStore    store.RoomStore
+	hub          *Hub
+	messageStore *store.MessageStore
+	roomStore    *store.RoomStore
 }
 
-func NewHandler(messageStore store.MessageStore, roomStore store.RoomStore) *Handler {
+func NewHandler(hub *Hub, messageStore *store.MessageStore, roomStore *store.RoomStore) *Handler {
 	return &Handler{
+		hub:          hub,
 		messageStore: messageStore,
 		roomStore:    roomStore,
 	}

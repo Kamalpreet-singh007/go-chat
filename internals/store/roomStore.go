@@ -144,3 +144,22 @@ func (r *RoomStore) GetUserRooms(ctx context.Context, userID int64) ([]domain.Us
 	}
 	return rooms, nil
 }
+
+func (r *RoomStore) GetMemberIds(ctx context.Context, roomID int64) ([]int64, error) {
+	rows, err := r.db.QueryContext(ctx, `
+	SELECT user_id FROM room_members WHERE room_id = $1
+	`, roomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	IDs := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		IDs = append(IDs, id)
+	}
+	return IDs, rows.Err()
+}

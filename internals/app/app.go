@@ -7,9 +7,9 @@ import (
 	"os"
 
 	"github.com/Kamalpreet-singh007/go-chat/internals/auth"
+	"github.com/Kamalpreet-singh007/go-chat/internals/chat"
 	"github.com/Kamalpreet-singh007/go-chat/internals/room"
 	"github.com/Kamalpreet-singh007/go-chat/internals/server"
-
 	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
@@ -31,11 +31,17 @@ func Run() {
 	userStore := store.NewUserStore(db)
 	sessionStore := store.NewSessionStore(db)
 	roomStore := store.NewRoomStore(db)
+	messageStore := store.NewMessageStore(db)
+
 	Authhandler := auth.NewHandler(userStore, sessionStore)
 	RoomHandler := room.NewHandler(roomStore)
 
-	RoomHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
+	Hub := chat.NewHub(roomStore)
+	ChatHandler := chat.NewHandler(Hub, messageStore, roomStore)
+
 	Authhandler.RegisterRoutes(mux)
+	RoomHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
+	ChatHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
 
 	server.StartServer(mux)
 }
