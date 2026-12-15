@@ -27,8 +27,7 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-
-	client := NewClient(h.hub, conn, user.ID, h.messageStore)
+	client := NewClient(h.hub, conn, user.ID, h.svc)
 	h.hub.Register(client)
 	log.Printf("ws connected: user %d", user.ID)
 

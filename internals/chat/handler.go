@@ -14,13 +14,15 @@ type Handler struct {
 	hub          *Hub
 	messageStore *store.MessageStore
 	roomStore    *store.RoomStore
+	svc          *Service
 }
 
-func NewHandler(hub *Hub, messageStore *store.MessageStore, roomStore *store.RoomStore) *Handler {
+func NewHandler(hub *Hub, messageStore *store.MessageStore, roomStore *store.RoomStore, svc *Service) *Handler {
 	return &Handler{
 		hub:          hub,
 		messageStore: messageStore,
 		roomStore:    roomStore,
+		svc:          svc,
 	}
 }
 

@@ -36,8 +36,10 @@ func Run() {
 	Authhandler := auth.NewHandler(userStore, sessionStore)
 	RoomHandler := room.NewHandler(roomStore)
 
-	Hub := chat.NewHub(roomStore)
-	ChatHandler := chat.NewHandler(Hub, messageStore, roomStore)
+	Hub := chat.NewHub()
+
+	svc := chat.NewService(messageStore, roomStore, Hub, 16)
+	ChatHandler := chat.NewHandler(Hub, messageStore, roomStore, svc)
 
 	Authhandler.RegisterRoutes(mux)
 	RoomHandler.RegisterRoutes(mux, Authhandler.RequireAuth)

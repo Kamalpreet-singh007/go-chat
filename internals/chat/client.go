@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -10,16 +9,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/Kamalpreet-singh007/go-chat/internals/domain"
-	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 	"github.com/gorilla/websocket"
 )
 
 type Client struct {
-	hub          *Hub
-	conn         *websocket.Conn
-	userID       int64
-	send         chan []byte
-	messageStore *store.MessageStore
+	userID int64
+	send   chan []byte
+	done   chan struct{}
+	hub    *Hub
+	conn   *websocket.Conn
+	svc    *Service
 }
 
 const (
@@ -29,13 +28,23 @@ const (
 	maxMessageSize = 4096
 )
 
-func NewClient(h *Hub, conn *websocket.Conn, userId int64, ms *store.MessageStore) *Client {
+func describe(err error) string {
+	switch {
+	case errors.Is(err, domain.ErrNotMember):
+		return "not a member of this room"
+	default:
+		return "failed to send message"
+	}
+}
+
+func NewClient(h *Hub, conn *websocket.Conn, userId int64, svc *Service) *Client {
 	return &Client{
-		hub:          h,
-		conn:         conn,
-		userID:       userId,
-		send:         make(chan []byte, 250),
-		messageStore: ms,
+		hub:    h,
+		conn:   conn,
+		userID: userId,
+		send:   make(chan []byte, 250),
+		done:   make(chan struct{}),
+		svc:    svc,
 	}
 }
 func (c *Client) handleSendMessage(ev domain.IncomingEvent) {
@@ -53,27 +62,19 @@ func (c *Client) handleSendMessage(ev domain.IncomingEvent) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	saved, err := c.messageStore.SendMessageToRoom(ctx, domain.Message{
-		RoomID:   ev.RoomID,
-		SenderID: c.userID,
-		Body:     content,
-	})
-	if err != nil {
-		if errors.Is(err, domain.ErrNotMember) {
-			c.sendError("not a member of this room")
-			return
-		}
-		log.Printf("save message: %v", err)
+	if !c.svc.Send(c.userID, ev.RoomID, content, func(err error) {
+		c.sendError(describe(err))
+	}) {
 		c.sendError("failed to send message")
-		return
 	}
-	c.hub.Broadcast(saved)
-}
 
+}
 func (c *Client) trySend(data []byte) bool {
+	select {
+	case <-c.done:
+		return false
+	default:
+	}
 	select {
 	case c.send <- data:
 		return true
@@ -149,16 +150,18 @@ func (c *Client) writePump() {
 
 	for {
 		select {
-		case msg, ok := <-c.send:
+		case msg := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if !ok { // channel closed
-				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
 			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				log.Println("error writing message:", err)
 				return
 			}
+		case <-c.done:
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			c.conn.WriteMessage(websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
+			return
+
 		case <-ticker.C:
 			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {

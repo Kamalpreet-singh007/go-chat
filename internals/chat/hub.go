@@ -1,26 +1,18 @@
 package chat
 
 import (
-	"context"
-	"encoding/json"
 	"log"
 	"sync"
-	"time"
-
-	"github.com/Kamalpreet-singh007/go-chat/internals/domain"
-	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 )
 
 type Hub struct {
-	mu        sync.RWMutex
-	clients   map[int64]map[*Client]struct{}
-	roomStore *store.RoomStore
+	mu      sync.RWMutex
+	clients map[int64]map[*Client]struct{}
 }
 
-func NewHub(roomStore *store.RoomStore) *Hub {
+func NewHub() *Hub {
 	return &Hub{
-		clients:   make(map[int64]map[*Client]struct{}),
-		roomStore: roomStore,
+		clients: make(map[int64]map[*Client]struct{}),
 	}
 }
 
@@ -48,34 +40,17 @@ func (h *Hub) Unregister(c *Client) {
 	if len(set) == 0 {
 		delete(h.clients, c.userID)
 	}
-	close(c.send)
+	close(c.done)
 }
 
-func (h *Hub) Broadcast(msg domain.Message) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	ids, err := h.roomStore.GetMemberIds(ctx, msg.RoomID)
-	if err != nil {
-		log.Printf("broadcast: get members of room %d: %v", msg.RoomID, err)
-		return
-	}
-
-	data, err := json.Marshal(domain.OutgoingEvent{
-		Type:    "message",
-		Message: msg,
-	})
-	if err != nil {
-		log.Printf("broadcast: marshal message %d: %v", msg.ID, err)
-		return
-	}
+func (h *Hub) Deliver(ids []int64, data []byte) {
 
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for _, id := range ids {
 		for c := range h.clients[id] {
 			if !c.trySend(data) {
-				log.Printf("broadcast: buffer full, dropped message %d for user %d", msg.ID, id)
+				log.Printf("broadcast: buffer full, dropped message for user %d", id)
 			}
 		}
 	}
