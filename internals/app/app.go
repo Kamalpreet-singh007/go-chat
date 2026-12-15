@@ -15,7 +15,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func Run() {
+func Run() error {
 	err := godotenv.Load()
 	if err != nil {
 		log.Fatal("Error loading .env")
@@ -45,5 +45,5 @@ func Run() {
 	RoomHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
 	ChatHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
 
-	server.StartServer(mux)
+	return server.StartServer(mux)
 }
