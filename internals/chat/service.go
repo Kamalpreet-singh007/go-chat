@@ -12,9 +12,12 @@ import (
 	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 )
 
+type MemberLister interface {
+	GetMemberIds(ctx context.Context, roomID int64) ([]int64, error)
+}
 type Service struct {
 	messageStore *store.MessageStore
-	roomStore    *store.RoomStore
+	roomStore    MemberLister
 	hub          *Hub
 	shards       []chan Job
 }
@@ -26,7 +29,7 @@ type Job struct {
 	Reply  func(error)
 }
 
-func NewService(ms *store.MessageStore, rs *store.RoomStore, h *Hub, n int) *Service {
+func NewService(ms *store.MessageStore, rs MemberLister, h *Hub, n int) *Service {
 	s := &Service{
 		messageStore: ms,
 		roomStore:    rs,

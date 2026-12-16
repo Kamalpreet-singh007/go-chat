@@ -1,6 +1,7 @@
 package room
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,14 +9,25 @@ import (
 
 	"github.com/Kamalpreet-singh007/go-chat/internals/auth"
 	"github.com/Kamalpreet-singh007/go-chat/internals/domain"
-	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 )
 
-type Handler struct {
-	roomStore *store.RoomStore
+type RoomStore interface {
+	CreateRoom(ctx context.Context, req domain.CreateRoomRequest) (domain.Room, error)
+	GetRoomByID(ctx context.Context, roomID int64) (domain.Room, error)
+	AddMember(ctx context.Context, roomID int64, userID int64, isadmin bool) error
+	RemoveMember(ctx context.Context, roomID int64, userID int64) error
+	ListRooms(ctx context.Context, page, pageSize int64) ([]domain.Room, error)
+	GetMemberCount(ctx context.Context, roomID int64) (int64, error)
+	IsMember(ctx context.Context, roomID, userID int64) (bool, error)
+	GetMemberIds(ctx context.Context, roomID int64) ([]int64, error)
+	GetUserRooms(ctx context.Context, userID int64) ([]domain.UserRoom, error)
 }
 
-func NewHandler(roomStore *store.RoomStore) *Handler {
+type Handler struct {
+	roomStore RoomStore
+}
+
+func NewHandler(roomStore RoomStore) *Handler {
 	return &Handler{roomStore: roomStore}
 }
 
