@@ -55,7 +55,10 @@ func (c *CachedRoomStore) AddMember(ctx context.Context, roomId int64, userId in
 		return err
 	}
 	key := fmt.Sprintf("go-chat:rooms:%d:members", roomId)
-	c.rdb.Del(ctx, key)
+	err = c.rdb.Del(ctx, key).Err()
+	if err != nil {
+		log.Printf("cache: del %s: %v", key, err)
+	}
 
 	return nil
 }
@@ -66,7 +69,10 @@ func (c *CachedRoomStore) RemoveMember(ctx context.Context, roomId int64, userId
 		return err
 	}
 	key := fmt.Sprintf("go-chat:rooms:%d:members", roomId)
-	c.rdb.Del(ctx, key)
+	err = c.rdb.Del(ctx, key).Err()
+	if err != nil {
+		log.Printf("cache: del %s: %v", key, err)
+	}
 
 	return nil
 }

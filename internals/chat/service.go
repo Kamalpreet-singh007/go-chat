@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/Kamalpreet-singh007/go-chat/internals/domain"
@@ -19,6 +20,8 @@ type Service struct {
 	messageStore *store.MessageStore
 	roomStore    MemberLister
 	hub          *Hub
+	once         sync.Once
+	wg           sync.WaitGroup
 	shards       []chan Job
 }
 
@@ -39,6 +42,7 @@ func NewService(ms *store.MessageStore, rs MemberLister, h *Hub, n int) *Service
 	for i := range s.shards {
 		ch := make(chan Job, 256)
 		s.shards[i] = ch
+		s.wg.Add(1)
 		go s.worker(ch)
 	}
 	return s
@@ -67,6 +71,7 @@ func (s *Service) Send(userID, roomID int64, body string, reply func(error)) boo
 }
 
 func (s *Service) worker(ch <-chan Job) {
+	defer s.wg.Done()
 	for j := range ch {
 		s.process(j)
 	}
@@ -115,4 +120,14 @@ func (s *Service) process(j Job) {
 	}
 
 	s.hub.Deliver(ids, data)
+}
+
+func (s *Service) Shutdown() {
+	s.once.Do(func() {
+		for _, ch := range s.shards {
+			close(ch)
+		}
+		log.Printf("shuting down workers ...")
+		s.wg.Wait()
+	})
 }

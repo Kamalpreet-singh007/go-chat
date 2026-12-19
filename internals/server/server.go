@@ -2,35 +2,39 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
 	"time"
 )
 
-func StartServer(mux *http.ServeMux) error {
-
+func StartServer(ctx context.Context, port string, mux *http.ServeMux) error {
 	srv := &http.Server{
-		Addr:    ":8080",
+		Addr:    port,
 		Handler: mux,
 	}
-	log.Println("listening on port 8080")
+
+	errCh := make(chan error, 1)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("could not start server: %s", err)
+		log.Printf("listening on port %s\n", port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
 		}
+		close(errCh)
 	}()
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
-	<-quit
-	log.Println("shutting down server...")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		log.Println("shutting down server...")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	if err := srv.Shutdown(ctx); err != nil {
-		log.Fatalf("could not shutdown server: %s", err)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
 	}
 	log.Println("server exited gracefully")
 	return nil

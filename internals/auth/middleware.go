@@ -27,21 +27,11 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 			return
 		}
 		id_hash := sha256.Sum256([]byte(session_id.Value))
-		session, err := h.sessionStore.Get(r.Context(), id_hash[:])
+		_, user, err := h.sessionStore.Get(r.Context(), id_hash[:])
 		if err != nil {
 			if errors.Is(err, domain.ErrSessionNotFound) {
 				domain.WriteError(w, http.StatusUnauthorized, "Unauthorized")
 				log.Println(err)
-
-				return
-			}
-			domain.WriteError(w, http.StatusInternalServerError, "Internal server error")
-			return
-		}
-		user, err := h.userStore.GetUser(r.Context(), session.UserID)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				domain.WriteError(w, http.StatusUnauthorized, "Unauthorized")
 
 				return
 			}

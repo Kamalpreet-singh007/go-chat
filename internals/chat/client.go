@@ -113,10 +113,9 @@ func (c *Client) handleIncoming(raw []byte) {
 }
 
 func (c *Client) readPump() {
-	log.Println("read pump started")
 	defer func() {
-		log.Println("read pump stopped")
 		c.hub.Unregister(c)
+		c.hub.wg.Done()
 		c.conn.Close()
 		log.Printf("ws closed: user %d", c.userID)
 
@@ -140,10 +139,8 @@ func (c *Client) readPump() {
 }
 
 func (c *Client) writePump() {
-	log.Println("write pump started")
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
-		log.Println("write pump stopped")
 		ticker.Stop()
 		c.conn.Close()
 	}()

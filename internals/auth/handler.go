@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -13,12 +14,18 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type Handler struct {
-	userStore    *store.UserStore
-	sessionStore *store.SessionStore
+type CachedSessionStore interface {
+	CreateSession(ctx context.Context, session domain.Session) (domain.Session, error)
+	Get(ctx context.Context, idHash []byte) (domain.Session, domain.User, error)
+	DeleteSession(ctx context.Context, idHash []byte) error
 }
 
-func NewHandler(userStore *store.UserStore, sessionStore *store.SessionStore) *Handler {
+type Handler struct {
+	userStore    *store.UserStore
+	sessionStore CachedSessionStore
+}
+
+func NewHandler(userStore *store.UserStore, sessionStore CachedSessionStore) *Handler {
 	return &Handler{userStore: userStore, sessionStore: sessionStore}
 }
 

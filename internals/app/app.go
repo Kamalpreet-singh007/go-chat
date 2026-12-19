@@ -3,9 +3,13 @@ package app
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/Kamalpreet-singh007/go-chat/internals/auth"
 	"github.com/Kamalpreet-singh007/go-chat/internals/chat"
@@ -13,50 +17,69 @@ import (
 	"github.com/Kamalpreet-singh007/go-chat/internals/server"
 	"github.com/Kamalpreet-singh007/go-chat/internals/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
 )
 
-func Run() error {
+func Run(cfg *Config) error {
 	log.Println("Starting server...")
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env")
-	}
-	db, err := sql.Open("pgx", os.Getenv("DB_URL"))
+
+	//db connection
+	db, err := sql.Open("pgx", cfg.DbUrl)
 	if err != nil {
 		log.Fatal("Error opening database", err.Error())
 	}
-	rdb := redis.NewClient(&redis.Options{
-		Addr:     os.Getenv("REDIS_ADDR"),
-		Password: os.Getenv("REDIS_PASSWORD"),
-		DB:       1,
-	})
-	ctx := context.Background()
+	if err = db.Ping(); err != nil {
+		log.Fatalf("could not connect to db: %s", err)
+	}
+	log.Println("db connected succesfully")
+	defer db.Close()
 
-	if err := rdb.Ping(ctx).Err(); err != nil {
-		log.Fatal("could not connect to redis:", err)
+	//redis connection
+	rdb := redis.NewClient(&redis.Options{
+		Addr:     cfg.RedisAddr,
+		Password: cfg.RedisPassword,
+		DB:       cfg.RedisDB,
+	})
+	pctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := rdb.Ping(pctx).Err(); err != nil {
+		return fmt.Errorf("open db: %w", err)
 	}
 	log.Println("connected to redis successfully")
+	defer rdb.Close()
 
-	mux := http.NewServeMux()
+	// All stores
 	userStore := store.NewUserStore(db)
 	sessionStore := store.NewSessionStore(db)
-	roomStore := store.NewRoomStore(db)
-	cachedRoomStore := store.NewCachedRoomStore(roomStore, rdb)
 	messageStore := store.NewMessageStore(db)
+	roomStore := store.NewRoomStore(db)
 
-	Authhandler := auth.NewHandler(userStore, sessionStore)
+	// Cached stores
+	cachedSessionStore := store.NewCachedSessionStore(sessionStore, rdb)
+	cachedRoomStore := store.NewCachedRoomStore(roomStore, rdb)
+
+	//broadast layer
+	hub := chat.NewHub()
+	svc := chat.NewService(messageStore, cachedRoomStore, hub, 16)
+
+	//handlers
+	Authhandler := auth.NewHandler(userStore, cachedSessionStore)
 	RoomHandler := room.NewHandler(cachedRoomStore)
+	ChatHandler := chat.NewHandler(hub, messageStore, roomStore, svc)
 
-	Hub := chat.NewHub()
-
-	svc := chat.NewService(messageStore, cachedRoomStore, Hub, 16)
-	ChatHandler := chat.NewHandler(Hub, messageStore, roomStore, svc)
-
+	//register routes
+	mux := http.NewServeMux()
 	Authhandler.RegisterRoutes(mux)
 	RoomHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
 	ChatHandler.RegisterRoutes(mux, Authhandler.RequireAuth)
 
-	return server.StartServer(mux)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	err = server.StartServer(ctx, cfg.Port, mux)
+	stop()
+	hub.ShutDown()
+	svc.Shutdown()
+
+	return err
 }
